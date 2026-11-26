@@ -1,0 +1,8 @@
+{
+  "appId": "com.horizonvalley.citysim",
+  "appName": "Horizon Valley",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

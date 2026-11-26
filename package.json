@@ -1,0 +1,30 @@
+{
+  "name": "horizon-valley",
+  "version": "1.0.0",
+  "description": "Horizon Valley - Town to Megacity (3D City Management Simulation)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "make-offline": "node scripts/make-offline.js",
+    "build:exe": "electron-builder --win nsis --publish never",
+    "cap:sync": "npx cap sync android"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/android": "^6.0.0"
+  },
+  "build": {
+    "appId": "com.horizonvalley.citysim",
+    "productName": "Horizon Valley",
+    "files": [
+      "main.js",
+      "www/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    }
+  }
+}

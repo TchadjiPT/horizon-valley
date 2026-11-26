@@ -1,0 +1,2034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Horizon Valley — Town to Megacity</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #0F172A; color: #F8FAFC; font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+    #game-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0;
+      touch-action: none;
+    }
+    .glass-hud {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulse-crimson {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .outbreak-pulse { animation: pulse-crimson 1.4s infinite; }
+    .floating-popup {
+      position: fixed; pointer-events: none; z-index: 40;
+      font-weight: 700; font-size: 13px; text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+      animation: floatUp 1.3s ease-out forwards;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(0.95); }
+      100% { opacity: 0; transform: translate(-50%, -36px) scale(1.08); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- TOP CIVIC HUD BAR (Clean & Focused) -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 pointer-events-none">
+    <div class="glass-hud rounded-2xl px-2.5 py-2 sm:px-3.5 shadow-2xl pointer-events-auto flex flex-wrap items-center justify-between gap-2 max-w-6xl mx-auto">
+      <!-- Brand & Tier -->
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-500 to-sky-500 flex items-center justify-center text-slate-950 font-extrabold text-xs shadow">HV</div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-1.5">
+            <span id="hud-tier-badge" class="text-[11px] font-bold text-emerald-300">Tier 1 • Village</span>
+          </div>
+          <div id="hud-happiness" class="text-[10px] text-slate-400">😊 88% • ★ <span id="hud-tourism" class="text-sky-300 font-semibold">1.4</span></div>
+        </div>
+      </div>
+
+      <!-- 5 Core Metrics -->
+      <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full">
+        <div class="flex items-center gap-1 bg-slate-800/80 px-2 py-1 rounded-lg border border-slate-700/60 shrink-0" title="Treasury & Net Cashflow">
+          <span class="text-xs">💰</span>
+          <span id="hud-cash" class="font-bold text-xs text-white">$2,500</span>
+          <span id="hud-cashflow" class="text-[10px] font-semibold text-emerald-400">+$12/s</span>
+        </div>
+        <div class="flex items-center gap-1 bg-slate-800/80 px-2 py-1 rounded-lg border border-slate-700/60 shrink-0" title="Population">
+          <span class="text-xs">👥</span>
+          <span id="hud-pop" class="font-bold text-xs text-white">50</span>
+        </div>
+        <div class="flex items-center gap-1 bg-slate-800/80 px-2 py-1 rounded-lg border border-slate-700/60 shrink-0" title="Food Balance">
+          <span class="text-xs">🌾</span>
+          <span id="hud-food" class="font-bold text-xs text-emerald-400">+55</span>
+        </div>
+        <div class="flex items-center gap-1 bg-slate-800/80 px-2 py-1 rounded-lg border border-slate-700/60 shrink-0" title="Power Grid">
+          <span class="text-xs">⚡</span>
+          <span id="hud-power" class="font-bold text-xs text-amber-300">2/12</span>
+        </div>
+        <div class="flex items-center gap-1 bg-slate-800/80 px-2 py-1 rounded-lg border border-slate-700/60 shrink-0" title="Public Health">
+          <span class="text-xs">🏥</span>
+          <span id="hud-health" class="font-bold text-xs text-emerald-300">94%</span>
+        </div>
+      </div>
+
+      <!-- Compact Controls -->
+      <div class="flex items-center gap-1 shrink-0">
+        <button data-speed="0" class="speed-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">⏸</button>
+        <button data-speed="1" class="speed-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-sky-500 text-slate-950">1×</button>
+        <button data-speed="2" class="speed-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">2×</button>
+        <button data-speed="3" class="speed-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700">3×</button>
+        <button id="btn-bank" class="ml-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30" title="City Bank & Loans">🏦 Bank</button>
+        <button id="btn-outbreak-jump" class="hidden px-2 py-1 rounded-lg text-xs font-bold bg-rose-600 text-white outbreak-pulse" title="Jump to Outbreak">🚨</button>
+        <button id="btn-menu" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700" title="City Hub: Views, Policies, Trophies & Save">☰ Hub</button>
+      </div>
+    </div>
+
+    <!-- Compact Map View Pill -->
+    <div class="mt-1.5 flex items-center justify-center pointer-events-none">
+      <div class="glass-hud rounded-full px-1.5 py-0.5 flex items-center gap-1 pointer-events-auto">
+        <button data-overlay="normal" class="overlay-btn px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-700 text-white">Map</button>
+        <button data-overlay="power" class="overlay-btn px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-300 hover:bg-slate-800">⚡ Power</button>
+        <button data-overlay="health" class="overlay-btn px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-300 hover:bg-slate-800">🏥 Health</button>
+        <button data-overlay="tourism" class="overlay-btn px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-300 hover:bg-slate-800">✨ Tourism</button>
+      </div>
+    </div>
+
+    <div id="alert-banner" class="hidden mt-2 pointer-events-auto max-w-xl mx-auto"></div>
+  </header>
+
+  <!-- TILE INSPECTOR PANEL (Right / Bottom-above-dock) -->
+  <aside id="inspector-panel" class="hidden fixed right-3 top-28 sm:top-32 z-20 w-72 max-w-[calc(100vw-24px)] glass-hud rounded-2xl p-3.5 shadow-2xl border border-slate-700/70">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <div id="insp-title" class="font-bold text-sm text-white">Timber Cottages</div>
+        <div id="insp-subtitle" class="text-[11px] text-slate-400">Residential • Tile (8, 8)</div>
+      </div>
+      <button id="insp-close" class="text-slate-400 hover:text-white text-sm px-1.5 py-0.5 rounded-lg hover:bg-slate-800">✕</button>
+    </div>
+    <div id="insp-stats" class="mt-2.5 space-y-1.5 text-xs text-slate-200"></div>
+    <div id="insp-actions" class="mt-3 flex flex-wrap gap-2"></div>
+  </aside>
+
+  <!-- BOTTOM BUILD DOCK -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-2 sm:p-3 pointer-events-none">
+    <div class="glass-hud rounded-2xl p-2 shadow-2xl pointer-events-auto max-w-4xl mx-auto">
+      <!-- Category Tabs -->
+      <div class="flex items-center justify-between gap-1.5 mb-2 overflow-x-auto no-scrollbar">
+        <div class="flex items-center gap-1">
+          <button data-tab="zones" class="tab-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold bg-sky-500 text-slate-950 whitespace-nowrap transition">🛣️ Roads & Zones</button>
+          <button data-tab="food" class="tab-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap transition">🌾 Food</button>
+          <button data-tab="power" class="tab-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap transition">⚡ Power</button>
+          <button data-tab="health" class="tab-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap transition">🏥 Health</button>
+          <button data-tab="tourism" class="tab-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap transition">🎡 Tourism</button>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-inspect-mode" class="px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700 whitespace-nowrap">🔍 Inspect</button>
+          <button id="btn-bulldoze-mode" class="px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold bg-rose-950/70 text-rose-300 hover:bg-rose-900/80 border border-rose-800/60 whitespace-nowrap">🚜 Clear</button>
+        </div>
+      </div>
+
+      <!-- Build Items Row -->
+      <div id="build-items-row" class="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+    </div>
+  </footer>
+
+  <!-- EVENT / SYSTEM MODAL -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="modal-card" class="glass-hud rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-700">
+      <div class="flex items-start justify-between gap-2">
+        <h2 id="modal-title" class="text-base sm:text-lg font-bold text-white">Event</h2>
+        <button id="modal-close" class="text-slate-400 hover:text-white text-sm px-2 py-1 rounded-lg hover:bg-slate-800">✕</button>
+      </div>
+      <div id="modal-body" class="mt-3 text-xs sm:text-sm text-slate-300 leading-relaxed"></div>
+      <div id="modal-actions" class="mt-4 flex flex-wrap justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-box" class="fixed top-28 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center gap-1.5"></div>
+
+  <script>
+  (function() {
+    'use strict';
+
+    // ==================== AUDIO SYNTHESIZER ====================
+    const AudioFX = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      play(type) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        if (type === 'build') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(440, now + 0.09);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.start(now); osc.stop(now + 0.12);
+        } else if (type === 'coin') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(880, now);
+          osc.frequency.setValueAtTime(1174, now + 0.06);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.start(now); osc.stop(now + 0.18);
+        } else if (type === 'alert') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.setValueAtTime(260, now + 0.12);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.start(now); osc.stop(now + 0.28);
+        } else if (type === 'upgrade') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523, now);
+          osc.frequency.setValueAtTime(659, now + 0.08);
+          osc.frequency.setValueAtTime(784, now + 0.16);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+          osc.start(now); osc.stop(now + 0.32);
+        } else if (type === 'clear') {
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(70, now + 0.11);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.start(now); osc.stop(now + 0.12);
+        }
+      }
+    };
+
+    // ==================== GAME CATALOG ====================
+    const GRID_SIZE = 28; // Full world 28x28, starts 16x16 unlocked (indices 6..21)
+    const TILE_SIZE = 2.0;
+
+    const BUILDINGS = {
+      road: { id: 'road', tab: 'zones', name: 'Road / Bridge', icon: '🛣️', cost: 20, upkeep: 0.2, power: 0, tier: 1, desc: 'Connects zones & carries traffic/tourists. Builds bridges on river.' },
+      house: { id: 'house', tab: 'zones', name: 'Residential', icon: '🏡', cost: 100, upkeep: 1, power: 1, tier: 1, desc: 'Starts as Timber Cottages. Auto-upgrades with Power, Food, Health & Parks.' },
+      market: { id: 'market', tab: 'zones', name: 'Civic Market', icon: '🏪', cost: 250, upkeep: 3, power: 2, tier: 1, desc: 'Provides jobs, sales tax & boosts nearby housing growth.' },
+      factory: { id: 'factory', tab: 'zones', name: 'Heavy Industry', icon: '🏭', cost: 450, upkeep: 6, power: 5, tier: 1, desc: 'High tax & jobs (+$32/s), but pollutes nearby farms & tourism.' },
+
+      farm_small: { id: 'farm_small', tab: 'food', name: 'Family Farm', icon: '🌾', cost: 120, upkeep: 1, power: 0, food: 45, tier: 1, desc: 'Produces 45 Food. Sensitive to nearby factory/diesel pollution.' },
+      farm_irrigated: { id: 'farm_irrigated', tab: 'food', name: 'Irrigated Crops', icon: '🚜', cost: 300, upkeep: 3, power: 1, food: 120, tier: 1, desc: 'Produces 120 Food (+30% bonus next to river).' },
+      farm_hydro: { id: 'farm_hydro', tab: 'food', name: 'Hydro-Tower', icon: '🏢', cost: 900, upkeep: 10, power: 4, food: 380, tier: 3, desc: 'Vertical farming: 380 Food, immune to drought & soil pollution.' },
+
+      power_diesel: { id: 'power_diesel', tab: 'power', name: 'Diesel Gen', icon: '🛢️', cost: 180, upkeep: 6, mw: 12, tier: 1, desc: '+12 MW reliable power, but emits pollution.' },
+      power_solar: { id: 'power_solar', tab: 'power', name: 'Solar Farm', icon: '☀️', cost: 350, upkeep: 3, mw: 18, tier: 2, desc: '+18 MW clean energy. Zero pollution, slight tourism boost.' },
+      power_wind: { id: 'power_wind', tab: 'power', name: 'Wind Turbine', icon: '🌬️', cost: 400, upkeep: 3, mw: 22, tier: 2, desc: '+22 MW clean energy (+50% output on Hills).' },
+      power_reactor: { id: 'power_reactor', tab: 'power', name: 'Clean Reactor', icon: '⚛️', cost: 1600, upkeep: 18, mw: 130, tier: 3, desc: '+130 MW zero-emission baseload power for megacities.' },
+
+      health_disp: { id: 'health_disp', tab: 'health', name: 'Dispensary', icon: '🩹', cost: 200, upkeep: 5, power: 1, radius: 3.5, tier: 1, desc: 'Basic clinic coverage (3.5 tile radius).' },
+      health_sanit: { id: 'health_sanit', tab: 'health', name: 'Sanitation Plant', icon: '💧', cost: 320, upkeep: 7, power: 2, radius: 4.5, tier: 2, desc: 'Clean water & waste treatment. Strongly cuts outbreak risk.' },
+      health_hosp: { id: 'health_hosp', tab: 'health', name: 'General Hospital', icon: '🏥', cost: 850, upkeep: 18, power: 5, radius: 6.5, tier: 2, desc: 'Suppresses active outbreaks & supports high-rise density.' },
+      health_lab: { id: 'health_lab', tab: 'health', name: 'Biotech Lab', icon: '🧬', cost: 1800, upkeep: 35, power: 8, radius: 10, tier: 3, desc: 'City-wide plague shield & rapid outbreak containment.' },
+
+      tour_park: { id: 'tour_park', tab: 'tourism', name: 'City Park', icon: '🌳', cost: 100, upkeep: 1, power: 0, appeal: 4, tier: 1, desc: '+4 Appeal, cleans local air & enables housing upgrades.' },
+      tour_plaza: { id: 'tour_plaza', tab: 'tourism', name: 'Heritage Plaza', icon: '🏛️', cost: 280, upkeep: 3, power: 1, appeal: 10, tier: 1, desc: '+10 Appeal. Attracts early market-town visitors.' },
+      tour_garden: { id: 'tour_garden', tab: 'tourism', name: 'Botanical Garden', icon: '🌺', cost: 550, upkeep: 6, power: 1, appeal: 22, tier: 2, desc: '+22 Appeal & +5% local health.' },
+      tour_museum: { id: 'tour_museum', tab: 'tourism', name: 'History Museum', icon: '🏺', cost: 950, upkeep: 10, power: 2, appeal: 38, tier: 2, desc: '+38 Appeal. Major cultural tourism magnet.' },
+      tour_tower: { id: 'tour_tower', tab: 'tourism', name: 'Grand Tower', icon: '🗼', cost: 2200, upkeep: 22, power: 6, appeal: 90, tier: 3, desc: '+90 Appeal (+30% on Hills/River). Iconic megacity landmark.' }
+    };
+
+    const HOUSE_LEVELS = [
+      { level: 1, name: 'Timber Cottages', pop: 35, tax: 4.5, power: 1, color: 0xd97706 },
+      { level: 2, name: 'Brick Townhouses', pop: 180, tax: 18, power: 3, color: 0xb45309 },
+      { level: 3, name: 'Mid-Rise Apartments', pop: 750, tax: 65, power: 7, color: 0x64748b },
+      { level: 4, name: 'Eco-Skyscrapers', pop: 2800, tax: 220, power: 15, color: 0x0ea5e9 }
+    ];
+
+    const TIERS = [
+      { tier: 1, name: 'Agricultural Village', minPop: 0, borderMin: 6, borderMax: 21 },
+      { tier: 2, name: 'Growing Market Town', minPop: 500, borderMin: 6, borderMax: 21 },
+      { tier: 3, name: 'Industrial & Cultural City', minPop: 5000, borderMin: 0, borderMax: 27 },
+      { tier: 4, name: 'Resilient Megacity', minPop: 25000, borderMin: 0, borderMax: 27 }
+    ];
+
+    // ==================== GAME STATE ====================
+    let state = {
+      cash: 2500,
+      cashflow: 0,
+      pop: 50,
+      foodProd: 0,
+      foodDemand: 0,
+      mwDemand: 0,
+      mwCap: 0,
+      healthIndex: 94,
+      happiness: 88,
+      tourismRating: 1.4,
+      tier: 1,
+      speed: 1,
+      tickCount: 0,
+      droughtTimer: 0,
+      festivalTimer: 0,
+      eventCooldown: 35,
+      selectedTool: 'house',
+      activeTab: 'zones',
+      overlay: 'normal',
+      selectedTile: null,
+      timeMode: 'day', // 'day' | 'sunset' | 'night'
+      loan: { balance: 0, rate: 0 },
+      policies: { transit: false, green: false, marketing: false, health: false },
+      achievements: { pop500: false, foodSurplus: false, eco5star: false, mega25k: false },
+      grid: []
+    };
+
+    const POLICY_LIST = [
+      { id: 'transit', name: 'Free Public Transit', cost: 12, desc: '+10% Happiness & -25% Pollution across the valley.' },
+      { id: 'green', name: 'Clean Energy Subsidy', cost: 10, desc: '+25% MW output from Solar & Wind plants.' },
+      { id: 'marketing', name: 'Tourism Marketing Blitz', cost: 18, desc: '+35% Tourist Revenue from all landmarks.' },
+      { id: 'health', name: 'Preventive Health Mandate', cost: 15, desc: '+15% Hygiene across all residential zones.' }
+    ];
+
+    const ACHIEVEMENT_LIST = [
+      { id: 'pop500', name: 'Growing Market Town', reward: 500, desc: 'Reach 500 citizens.', check: () => state.pop >= 500 },
+      { id: 'foodSurplus', name: 'Breadbasket Valley', reward: 300, desc: 'Produce +150 surplus Food.', check: () => (state.foodProd - state.foodDemand) >= 150 },
+      { id: 'eco5star', name: 'Eco-Tourism Icon', reward: 1500, desc: 'Achieve a 4.5★+ Tourism Rating.', check: () => state.tourismRating >= 4.5 },
+      { id: 'mega25k', name: 'Resilient Megacity', reward: 5000, desc: 'Reach 25,000+ citizens.', check: () => state.pop >= 25000 }
+    ];
+
+    function createInitialGrid() {
+      const g = [];
+      for (let z = 0; z < GRID_SIZE; z++) {
+        const row = [];
+        for (let x = 0; x < GRID_SIZE; x++) {
+          // River meandering around x = 10..12
+          const riverCenter = 10.5 + Math.sin(z * 0.35) * 1.8;
+          let terrain = 'grass';
+          if (Math.abs(x - riverCenter) < 0.85) {
+            terrain = 'river';
+          } else {
+            const hillNoise = Math.sin(x * 0.45 + 1.2) * Math.cos(z * 0.42 - 0.5);
+            if (hillNoise > 0.52 && x > 14) terrain = 'hill';
+            else if (Math.sin(x * 0.8 + z * 0.7) > 0.58) terrain = 'forest';
+          }
+          row.push({
+            x, z, terrain,
+            building: null,
+            level: 1,
+            hygiene: 92,
+            pollution: 0,
+            outbreak: 0, // 0 = healthy, >0 = infected severity
+            quarantined: 0, // timer
+            powerOk: true,
+            healthCov: 0
+          });
+        }
+        g.push(row);
+      }
+
+      // Starter settlement inside 6..21
+      const place = (x, z, bId) => {
+        if (g[z] && g[z][x] && g[z][x].terrain !== 'river') {
+          g[z][x].terrain = 'grass';
+          g[z][x].building = bId;
+          g[z][x].level = 1;
+        }
+      };
+      for (let x = 13; x <= 17; x++) place(x, 14, 'road');
+      place(15, 13, 'road');
+      place(15, 15, 'road');
+      place(14, 13, 'house');
+      place(16, 13, 'house');
+      place(13, 15, 'farm_small');
+      place(14, 15, 'farm_small');
+      place(17, 13, 'power_diesel');
+      place(16, 15, 'health_disp');
+
+      return g;
+    }
+
+    function isTileUnlocked(x, z) {
+      const t = TIERS[state.tier - 1];
+      return x >= t.borderMin && x <= t.borderMax && z >= t.borderMin && z <= t.borderMax;
+    }
+
+    // ==================== THREE.JS 3D SCENE ====================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0B1324);
+    scene.fog = new THREE.FogExp2(0x0B1324, 0.0085);
+
+    // Procedural Canvas Textures (Cached, Zero External Assets)
+    const TexCache = (() => {
+      const make = (w, h, draw) => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        draw(c.getContext('2d'), w, h);
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        return t;
+      };
+      return {
+        grass: make(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#256041';
+          ctx.fillRect(0, 0, w, h);
+          for (let i = 0; i < 420; i++) {
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(74, 222, 128, 0.12)' : 'rgba(6, 78, 59, 0.18)';
+            ctx.fillRect(Math.random() * w, Math.random() * h, 3, 3);
+          }
+        }),
+        water: make(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#0284c7';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
+          ctx.lineWidth = 3;
+          for (let y = 12; y < h; y += 24) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.bezierCurveTo(w * 0.33, y - 6, w * 0.66, y + 6, w, y);
+            ctx.stroke();
+          }
+        }),
+        winDark: make(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(0, 0, w, h);
+          for (let y = 8; y < h; y += 20) {
+            for (let x = 8; x < w; x += 20) {
+              ctx.fillStyle = ((x + y) % 40 === 0) ? '#fde68a' : '#bae6fd';
+              ctx.fillRect(x, y, 11, 13);
+            }
+          }
+        }),
+        winGlass: make(128, 128, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#0284c7');
+          g.addColorStop(1, '#0f172a');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.4)';
+          ctx.lineWidth = 2;
+          for (let y = 0; y < h; y += 16) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+          }
+          for (let x = 0; x < w; x += 16) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+          }
+        }),
+        crops: make(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#65a30d';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#4d7c0f';
+          for (let y = 4; y < h; y += 14) ctx.fillRect(0, y, w, 6);
+        }),
+        helipad: make(128, 128, (ctx, w, h) => {
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 8;
+          ctx.beginPath(); ctx.arc(w / 2, h / 2, 46, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(38, 30, 12, 68);
+          ctx.fillRect(78, 30, 12, 68);
+          ctx.fillRect(38, 58, 52, 12);
+        })
+      };
+    })();
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 180);
+    // Camera orbit/pan state (top-down angled 3D view)
+    const camState = {
+      targetX: (GRID_SIZE * TILE_SIZE) / 2,
+      targetZ: (GRID_SIZE * TILE_SIZE) / 2,
+      distance: 26,
+      yaw: Math.PI / 4, // 45 deg isometric-top view
+      pitch: 1.02, // ~58 deg looking down
+      desiredTargetX: (GRID_SIZE * TILE_SIZE) / 2,
+      desiredTargetZ: (GRID_SIZE * TILE_SIZE) / 2,
+      desiredDistance: 26,
+      desiredYaw: Math.PI / 4
+    };
+
+    function updateCameraPosition() {
+      camState.targetX += (camState.desiredTargetX - camState.targetX) * 0.18;
+      camState.targetZ += (camState.desiredTargetZ - camState.targetZ) * 0.18;
+      camState.distance += (camState.desiredDistance - camState.distance) * 0.18;
+      camState.yaw += (camState.desiredYaw - camState.yaw) * 0.18;
+
+      const horiz = camState.distance * Math.cos(camState.pitch);
+      const vert = camState.distance * Math.sin(camState.pitch);
+      camera.position.set(
+        camState.targetX + horiz * Math.sin(camState.yaw),
+        vert,
+        camState.targetZ + horiz * Math.cos(camState.yaw)
+      );
+      camera.lookAt(camState.targetX, 0, camState.targetZ);
+    }
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.8);
+    scene.add(hemiLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+    rimLight.position.set(-40, 28, -35);
+    scene.add(rimLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+    dirLight.position.set(45, 58, 35);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 10;
+    dirLight.shadow.camera.far = 140;
+    const d = 38;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    // Groups
+    const terrainGroup = new THREE.Group();
+    const buildingGroup = new THREE.Group();
+    const fxGroup = new THREE.Group();
+    const vehicleGroup = new THREE.Group();
+    const skyGroup = new THREE.Group();
+    scene.add(terrainGroup, buildingGroup, fxGroup, vehicleGroup, skyGroup);
+
+    // 3D Coverage Radius Ring for Health/Tourism placement & inspection
+    const radiusRingGeo = new THREE.RingGeometry(0.95, 1.0, 48);
+    const radiusRingMat = new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.65 });
+    const radiusRingMesh = new THREE.Mesh(radiusRingGeo, radiusRingMat);
+    radiusRingMesh.rotation.x = -Math.PI / 2;
+    radiusRingMesh.position.y = 0.28;
+    radiusRingMesh.visible = false;
+    fxGroup.add(radiusRingMesh);
+
+    // Drifting 3D Low-Poly Clouds & River Boats
+    const clouds = [];
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72, roughness: 0.9 });
+    for (let i = 0; i < 8; i++) {
+      const cGrp = new THREE.Group();
+      for (let j = 0; j < 3; j++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(1.1 + (j === 1 ? 0.5 : 0), 8, 8), cloudMat);
+        puff.position.set((j - 1) * 1.15, j === 1 ? 0.35 : 0, (j % 2) * 0.3);
+        puff.scale.set(1.3, 0.55, 1.0);
+        cGrp.add(puff);
+      }
+      cGrp.position.set(Math.random() * GRID_SIZE * TILE_SIZE, 13 + Math.random() * 3, Math.random() * GRID_SIZE * TILE_SIZE);
+      skyGroup.add(cGrp);
+      clouds.push({ mesh: cGrp, speed: 0.4 + Math.random() * 0.5 });
+    }
+
+    const boats = [];
+    function initRiverBoats() {
+      boats.forEach(b => fxGroup.remove(b.mesh));
+      boats.length = 0;
+      const riverTiles = [];
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          if (state.grid[z][x].terrain === 'river' && state.grid[z][x].building !== 'road') riverTiles.push({ x, z });
+        }
+      }
+      for (let i = 0; i < Math.min(4, riverTiles.length); i++) {
+        const bGrp = new THREE.Group();
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.62), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.24), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+        cabin.position.set(0, 0.1, -0.05);
+        bGrp.add(hull, cabin);
+        const rt = riverTiles[Math.floor((i / 4) * riverTiles.length)];
+        bGrp.position.set(rt.x * TILE_SIZE + TILE_SIZE / 2, 0.12, rt.z * TILE_SIZE + TILE_SIZE / 2);
+        fxGroup.add(bGrp);
+        boats.push({ mesh: bGrp, z: rt.z, dir: i % 2 === 0 ? 1 : -1 });
+      }
+    }
+
+    function applyTimeOfDayLighting() {
+      if (state.timeMode === 'day') {
+        scene.background.setHex(0x0B1324);
+        scene.fog.color.setHex(0x0B1324);
+        dirLight.color.setHex(0xfffbeb);
+        dirLight.intensity = 0.95;
+        dirLight.position.set(45, 58, 35);
+        hemiLight.intensity = 0.8;
+        renderer.toneMappingExposure = 1.12;
+      } else if (state.timeMode === 'sunset') {
+        scene.background.setHex(0x1e1b2e);
+        scene.fog.color.setHex(0x2d1b36);
+        dirLight.color.setHex(0xfb923c);
+        dirLight.intensity = 1.15;
+        dirLight.position.set(55, 22, 20);
+        hemiLight.intensity = 0.62;
+        renderer.toneMappingExposure = 1.08;
+      } else {
+        scene.background.setHex(0x030712);
+        scene.fog.color.setHex(0x030712);
+        dirLight.color.setHex(0x93c5fd);
+        dirLight.intensity = 0.42;
+        dirLight.position.set(-30, 50, -25);
+        hemiLight.intensity = 0.38;
+        renderer.toneMappingExposure = 1.25;
+      }
+    }
+
+    // Tile meshes lookup
+    const tileMeshes = [];
+    const buildingMeshes = new Map(); // key "x,z" -> THREE.Group
+    const outbreakRings = new Map();
+    const vehicles = [];
+    let animatedBlades = [];
+    let animatedSmoke = [];
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.15);
+    const planeHit = new THREE.Vector3();
+
+    // Cursor highlight
+    const cursorGeo = new THREE.BoxGeometry(TILE_SIZE * 0.96, 0.12, TILE_SIZE * 0.96);
+    const cursorMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+    const cursorMesh = new THREE.Mesh(cursorGeo, cursorMat);
+    cursorMesh.visible = false;
+    scene.add(cursorMesh);
+
+    const tileGeo = new THREE.BoxGeometry(TILE_SIZE * 0.96, 0.3, TILE_SIZE * 0.96);
+
+    function buildTerrainScene() {
+      while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
+      tileMeshes.length = 0;
+
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const tile = state.grid[z][x];
+          let color = 0x1e5631;
+          let height = 0.3;
+          let yPos = 0;
+
+          if (tile.terrain === 'river') {
+            color = 0x0284c7;
+            height = 0.18;
+            yPos = -0.06;
+          } else if (tile.terrain === 'hill') {
+            color = 0x3f6212;
+            height = 0.65;
+            yPos = 0.17;
+          } else if (tile.terrain === 'forest') {
+            color = 0x166534;
+          }
+
+          const matOpts = { color, roughness: 0.82, metalness: 0.06 };
+          if (tile.terrain === 'river') {
+            matOpts.map = TexCache.water;
+            matOpts.roughness = 0.22;
+            matOpts.metalness = 0.25;
+          } else if (tile.terrain === 'grass' || tile.terrain === 'forest') {
+            matOpts.map = TexCache.grass;
+          }
+          const mat = new THREE.MeshStandardMaterial(matOpts);
+          const mesh = new THREE.Mesh(tileGeo, mat);
+          mesh.scale.y = height / 0.3;
+          mesh.position.set(x * TILE_SIZE + TILE_SIZE / 2, yPos, z * TILE_SIZE + TILE_SIZE / 2);
+          mesh.receiveShadow = true;
+          mesh.userData = { x, z };
+          terrainGroup.add(mesh);
+          tileMeshes.push(mesh);
+        }
+      }
+      refreshAllTileOverlays();
+    }
+
+    function refreshAllTileOverlays() {
+      for (const mesh of tileMeshes) {
+        const { x, z } = mesh.userData;
+        const tile = state.grid[z][x];
+        const unlocked = isTileUnlocked(x, z);
+
+        if (!unlocked) {
+          mesh.material.color.setHex(0x0f172a);
+          mesh.material.emissive.setHex(0x000000);
+          continue;
+        }
+
+        if (state.overlay === 'normal') {
+          mesh.material.emissive.setHex(0x000000);
+          if (tile.terrain === 'river') mesh.material.color.setHex(0x0284c7);
+          else if (tile.terrain === 'hill') mesh.material.color.setHex(0x4d7c0f);
+          else if (tile.terrain === 'forest') mesh.material.color.setHex(0x166534);
+          else mesh.material.color.setHex(0x22543d);
+        } else if (state.overlay === 'power') {
+          if (tile.building && BUILDINGS[tile.building]?.mw) {
+            mesh.material.color.setHex(0xf59e0b);
+            mesh.material.emissive.setHex(0x78350f);
+          } else if (tile.building) {
+            mesh.material.color.setHex(tile.powerOk ? 0x10b981 : 0xef4444);
+            mesh.material.emissive.setHex(0x000000);
+          } else {
+            mesh.material.color.setHex(0x1e293b);
+            mesh.material.emissive.setHex(0x000000);
+          }
+        } else if (state.overlay === 'health') {
+          if (tile.outbreak > 0) {
+            mesh.material.color.setHex(0xdc2626);
+            mesh.material.emissive.setHex(0x7f1d1d);
+          } else if (tile.healthCov > 0) {
+            mesh.material.color.setHex(0x10b981);
+            mesh.material.emissive.setHex(0x064e3b);
+          } else if (tile.building === 'house') {
+            mesh.material.color.setHex(tile.hygiene < 60 ? 0xf97316 : 0x334155);
+            mesh.material.emissive.setHex(0x000000);
+          } else {
+            mesh.material.color.setHex(0x1e293b);
+            mesh.material.emissive.setHex(0x000000);
+          }
+        } else if (state.overlay === 'tourism') {
+          if (tile.building && BUILDINGS[tile.building]?.appeal) {
+            mesh.material.color.setHex(0x38bdf8);
+            mesh.material.emissive.setHex(0x0369a1);
+          } else if (tile.pollution > 15) {
+            mesh.material.color.setHex(0x7f1d1d);
+            mesh.material.emissive.setHex(0x000000);
+          } else {
+            mesh.material.color.setHex(0x1e293b);
+            mesh.material.emissive.setHex(0x000000);
+          }
+        }
+      }
+    }
+
+    function createBuildingMesh(tile) {
+      const grp = new THREE.Group();
+      const baseY = tile.terrain === 'hill' ? 0.48 : 0.15;
+      grp.position.set(tile.x * TILE_SIZE + TILE_SIZE / 2, baseY, tile.z * TILE_SIZE + TILE_SIZE / 2);
+
+      const addBox = (w, h, d, color, x = 0, y = h / 2, z = 0, extra = {}) => {
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.08, ...extra })
+        );
+        m.position.set(x, y, z);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        grp.add(m);
+        return m;
+      };
+      const addCyl = (rt, rb, h, seg, color, x = 0, y = h / 2, z = 0, extra = {}) => {
+        const m = new THREE.Mesh(
+          new THREE.CylinderGeometry(rt, rb, h, seg),
+          new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.12, ...extra })
+        );
+        m.position.set(x, y, z);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        grp.add(m);
+        return m;
+      };
+
+      const b = tile.building;
+      if (!b) {
+        if (tile.terrain === 'forest' && isTileUnlocked(tile.x, tile.z)) {
+          const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+          const leafColors = [0x15803d, 0x166534, 0x22c55e];
+          [[-0.45, -0.35, 1.0], [0.42, -0.22, 0.85], [-0.05, 0.42, 1.15], [0.4, 0.45, 0.75]].forEach(([ox, oz, sc], idx) => {
+            const t = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * sc, 0.08 * sc, 0.32 * sc, 6), trunkMat);
+            t.position.set(ox, 0.16 * sc, oz);
+            const lMat = new THREE.MeshStandardMaterial({ color: leafColors[idx % leafColors.length], roughness: 0.8 });
+            const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.32 * sc, 0.55 * sc, 7), lMat);
+            c1.position.set(ox, 0.46 * sc, oz); c1.castShadow = true;
+            const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.24 * sc, 0.48 * sc, 7), lMat);
+            c2.position.set(ox, 0.74 * sc, oz); c2.castShadow = true;
+            grp.add(t, c1, c2);
+          });
+        } else if (tile.terrain === 'hill' && isTileUnlocked(tile.x, tile.z)) {
+          // Subtle rocky outcrops
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.9 }));
+          rock.position.set(-0.45, 0.1, 0.35); rock.castShadow = true;
+          const rock2 = rock.clone(); rock2.scale.set(0.7, 0.6, 0.7); rock2.position.set(0.4, 0.08, -0.4);
+          grp.add(rock, rock2);
+        }
+        return grp;
+      }
+
+      if (b === 'road') {
+        const isRiver = tile.terrain === 'river';
+        const roadColor = isRiver ? 0x94a3b8 : (state.tier === 1 ? 0x855e42 : 0x334155);
+        addBox(TILE_SIZE * 0.96, 0.08, TILE_SIZE * 0.96, roadColor, 0, isRiver ? 0.12 : 0.04, 0);
+        if (isRiver) {
+          addBox(TILE_SIZE * 0.96, 0.16, 0.1, 0xcbd5e1, 0, 0.2, -0.88);
+          addBox(TILE_SIZE * 0.96, 0.16, 0.1, 0xcbd5e1, 0, 0.2, 0.88);
+        } else if (state.tier >= 2) {
+          addBox(TILE_SIZE * 0.96, 0.1, 0.16, 0x64748b, 0, 0.05, -0.88);
+          addBox(TILE_SIZE * 0.96, 0.1, 0.16, 0x64748b, 0, 0.05, 0.88);
+          addBox(0.1, 0.09, 0.42, 0xfacc15, 0, 0.05, -0.4);
+          addBox(0.1, 0.09, 0.42, 0xfacc15, 0, 0.05, 0.4);
+          if ((tile.x + tile.z) % 2 === 0) {
+            addCyl(0.025, 0.035, 0.48, 6, 0x475569, -0.84, 0.28, -0.84);
+            addBox(0.09, 0.06, 0.09, 0xfef08a, -0.8, 0.52, -0.84, { emissive: 0xfacc15, emissiveIntensity: 0.8 });
+          }
+        }
+      } else if (b === 'house') {
+        const lvl = tile.level || 1;
+        if (lvl === 1) {
+          // Detailed Timber Cottages with pitched roofs, chimneys & warm windows
+          [[-0.38, -0.32, 0.72], [0.36, 0.34, 0.64]].forEach(([cx, cz, s]) => {
+            addBox(s, 0.48, s, 0xfef3c7, cx, 0.24, cz);
+            addBox(s + 0.03, 0.08, s + 0.03, 0x78350f, cx, 0.04, cz);
+            addBox(0.18, 0.18, 0.04, 0xfde047, cx, 0.26, cz + s / 2 + 0.01, { emissive: 0xf59e0b, emissiveIntensity: 0.4 });
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(s * 0.78, 0.42, 4), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.7 }));
+            roof.position.set(cx, 0.68, cz); roof.rotation.y = Math.PI / 4; roof.castShadow = true;
+            grp.add(roof);
+            addBox(0.12, 0.25, 0.12, 0x64748b, cx + s * 0.2, 0.7, cz - s * 0.15);
+          });
+        } else if (lvl === 2) {
+          // Brick Townhouses with window grids & pitched roofs
+          [-0.38, 0.38].forEach((cz, idx) => {
+            addBox(1.45, 0.95, 0.66, idx === 0 ? 0xb45309 : 0x9a3412, 0, 0.48, cz, { map: TexCache.winDark });
+            addBox(1.52, 0.14, 0.72, 0x334155, 0, 1.0, cz);
+          });
+        } else if (lvl === 3) {
+          // Mid-Rise Apartments with window facade & rooftop details
+          addBox(1.26, 2.2, 1.26, 0xffffff, 0, 1.1, 0, { map: TexCache.winDark });
+          addBox(1.32, 0.14, 1.32, 0x38bdf8, 0, 2.25, 0);
+          addBox(0.35, 0.26, 0.35, 0x94a3b8, -0.25, 2.42, -0.25);
+          addCyl(0.18, 0.18, 0.32, 10, 0x78350f, 0.3, 2.45, 0.25);
+        } else {
+          // Smart Eco-Skyscraper with glass curtain wall, sky-gardens & spire
+          addBox(1.42, 0.4, 1.42, 0x1e293b, 0, 0.2, 0);
+          addBox(1.28, 3.6, 1.28, 0xffffff, 0, 2.0, 0, { map: TexCache.winGlass, roughness: 0.2, metalness: 0.5 });
+          addBox(1.36, 0.16, 1.36, 0x10b981, 0, 2.2, 0, { emissive: 0x059669, emissiveIntensity: 0.25 });
+          addBox(0.95, 1.2, 0.95, 0xffffff, 0, 4.4, 0, { map: TexCache.winGlass, roughness: 0.2, metalness: 0.5 });
+          addBox(1.02, 0.12, 1.02, 0x38bdf8, 0, 5.05, 0);
+          addCyl(0.04, 0.08, 0.9, 8, 0xe2e8f0, 0, 5.5, 0);
+        }
+      } else if (b === 'market') {
+        addBox(1.5, 0.75, 1.4, 0xf8fafc, 0, 0.38, 0, { map: TexCache.winDark });
+        addBox(1.62, 0.16, 1.52, 0x0284c7, 0, 0.82, 0);
+        addBox(1.2, 0.18, 0.28, 0xf59e0b, 0, 0.55, 0.74);
+      } else if (b === 'factory') {
+        addBox(1.45, 0.85, 1.35, 0x475569, 0, 0.42, 0.1);
+        addBox(1.45, 0.14, 1.35, 0xf59e0b, 0, 0.88, 0.1);
+        addCyl(0.13, 0.19, 1.75, 10, 0x334155, -0.4, 1.2, -0.35);
+        addCyl(0.13, 0.19, 1.55, 10, 0x334155, 0.3, 1.1, -0.35);
+        const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshStandardMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 }));
+        smoke.position.set(-0.4, 2.25, -0.35); smoke.name = 'smoke_puff';
+        grp.add(smoke);
+      } else if (b === 'farm_small') {
+        addBox(1.7, 0.08, 1.7, 0xffffff, 0, 0.04, 0, { map: TexCache.crops });
+        addBox(0.55, 0.42, 0.5, 0xdc2626, -0.42, 0.25, -0.42);
+        const barnRoof = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.35, 4), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+        barnRoof.position.set(-0.42, 0.62, -0.42); barnRoof.rotation.y = Math.PI / 4; grp.add(barnRoof);
+        addCyl(0.14, 0.14, 0.68, 10, 0xcbd5e1, 0.02, 0.38, -0.48);
+      } else if (b === 'farm_irrigated') {
+        addBox(1.72, 0.08, 1.72, 0x22c55e, 0, 0.04, 0, { map: TexCache.crops });
+        addBox(0.24, 0.1, 1.68, 0x38bdf8, 0, 0.06, 0, { map: TexCache.water });
+        const pivot = new THREE.Group(); pivot.position.set(0, 0.22, 0); pivot.name = 'wind_blades';
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.06), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+        pivot.add(arm); grp.add(pivot);
+      } else if (b === 'farm_hydro') {
+        addBox(1.3, 2.6, 1.3, 0xa7f3d0, 0, 1.3, 0, { transparent: true, opacity: 0.55, roughness: 0.15, metalness: 0.3 });
+        [0.5, 1.2, 1.9].forEach(y => {
+          addBox(1.1, 0.12, 1.1, 0x10b981, 0, y, 0, { emissive: 0x10b981, emissiveIntensity: 0.35 });
+        });
+        addBox(1.36, 0.14, 1.36, 0x334155, 0, 2.65, 0);
+      } else if (b === 'power_diesel') {
+        addBox(1.35, 0.7, 1.2, 0xd97706, 0, 0.35, 0);
+        addCyl(0.22, 0.22, 0.85, 12, 0x64748b, -0.35, 0.45, 0.35);
+        addCyl(0.12, 0.16, 1.25, 8, 0x1e293b, 0.4, 0.8, -0.2);
+      } else if (b === 'power_solar') {
+        addBox(1.7, 0.06, 1.7, 0x334155, 0, 0.03, 0);
+        for (let sx = -0.46; sx <= 0.46; sx += 0.92) {
+          for (let sz = -0.46; sz <= 0.46; sz += 0.92) {
+            const p = addBox(0.74, 0.06, 0.74, 0x1d4ed8, sx, 0.26, sz, { roughness: 0.18, metalness: 0.65 });
+            p.rotation.x = 0.38;
+          }
+        }
+      } else if (b === 'power_wind') {
+        addCyl(0.07, 0.14, 2.25, 10, 0xf8fafc, 0, 1.12, 0);
+        addBox(0.2, 0.2, 0.36, 0xe2e8f0, 0, 2.22, 0.05);
+        const blades = new THREE.Group();
+        blades.position.set(0, 2.22, 0.24);
+        blades.name = 'wind_blades';
+        for (let i = 0; i < 3; i++) {
+          const bl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.96, 0.03), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+          bl.position.y = 0.48;
+          const pivot = new THREE.Group();
+          pivot.rotation.z = (i * Math.PI * 2) / 3;
+          pivot.add(bl);
+          blades.add(pivot);
+        }
+        grp.add(blades);
+      } else if (b === 'power_reactor') {
+        addBox(1.65, 0.35, 1.65, 0x334155, 0, 0.18, 0);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.3, roughness: 0.25 }));
+        dome.position.set(-0.18, 0.35, 0.18); dome.castShadow = true; grp.add(dome);
+        addCyl(0.28, 0.4, 1.35, 14, 0xcbd5e1, 0.42, 0.85, -0.35);
+      } else if (b === 'health_disp') {
+        addBox(1.15, 0.55, 1.05, 0xf8fafc, 0, 0.28, 0);
+        addBox(1.22, 0.1, 1.12, 0x0ea5e9, 0, 0.58, 0);
+        addBox(0.46, 0.12, 0.15, 0xef4444, 0, 0.66, 0);
+        addBox(0.15, 0.12, 0.46, 0xef4444, 0, 0.66, 0);
+      } else if (b === 'health_sanit') {
+        addBox(1.6, 0.25, 1.6, 0x475569, 0, 0.12, 0);
+        addCyl(0.36, 0.36, 0.45, 14, 0x06b6d4, -0.38, 0.4, -0.3);
+        addCyl(0.36, 0.36, 0.45, 14, 0x06b6d4, 0.38, 0.4, 0.3);
+        addBox(0.45, 0.55, 0.45, 0xcbd5e1, 0.35, 0.4, -0.35);
+      } else if (b === 'health_hosp') {
+        addBox(1.58, 1.45, 1.35, 0xf8fafc, 0, 0.72, 0, { map: TexCache.winDark });
+        addBox(0.85, 0.06, 0.85, 0xffffff, 0.32, 1.48, 0.22, { map: TexCache.helipad });
+        addBox(0.55, 0.15, 0.18, 0xef4444, -0.35, 1.52, -0.25, { emissive: 0xdc2626, emissiveIntensity: 0.3 });
+        addBox(0.18, 0.15, 0.55, 0xef4444, -0.35, 1.52, -0.25, { emissive: 0xdc2626, emissiveIntensity: 0.3 });
+      } else if (b === 'health_lab') {
+        addBox(1.55, 1.5, 1.55, 0x1e293b, 0, 0.75, 0, { map: TexCache.winGlass });
+        const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshStandardMaterial({ color: 0x34d399, wireframe: true }));
+        dome.position.y = 1.85; grp.add(dome);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.07, 8, 24), new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.6 }));
+        ring.rotation.x = Math.PI / 2; ring.position.y = 1.85; ring.name = 'wind_blades'; grp.add(ring);
+      } else if (b === 'tour_park') {
+        addBox(1.75, 0.08, 1.75, 0x4ade80, 0, 0.04, 0, { map: TexCache.grass });
+        addCyl(0.42, 0.48, 0.18, 14, 0xcbd5e1, 0, 0.14, 0);
+        addCyl(0.32, 0.32, 0.2, 14, 0x38bdf8, 0, 0.16, 0);
+        addCyl(0.08, 0.12, 0.45, 10, 0xf8fafc, 0, 0.35, 0);
+        [[-0.58, -0.58], [0.58, 0.58]].forEach(([tx, tz]) => {
+          addCyl(0.05, 0.06, 0.25, 6, 0x78350f, tx, 0.15, tz);
+          const sp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+          sp.position.set(tx, 0.4, tz); sp.castShadow = true; grp.add(sp);
+        });
+      } else if (b === 'tour_plaza') {
+        addBox(1.7, 0.14, 1.7, 0xe2e8f0, 0, 0.07, 0);
+        addBox(0.32, 1.25, 0.32, 0xf8fafc, 0, 0.7, 0);
+        addBox(0.38, 0.18, 0.38, 0xfbbf24, 0, 1.38, 0);
+        addBox(0.4, 0.25, 0.3, 0xef4444, -0.55, 0.26, 0.5);
+        addBox(0.4, 0.25, 0.3, 0x0ea5e9, 0.55, 0.26, -0.5);
+      } else if (b === 'tour_garden') {
+        addBox(1.7, 0.1, 1.7, 0x10b981, 0, 0.05, 0, { map: TexCache.grass });
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.68, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xa7f3d0, transparent: true, opacity: 0.72, roughness: 0.15, metalness: 0.3 }));
+        dome.position.y = 0.1; grp.add(dome);
+        addBox(0.28, 0.12, 0.28, 0xf43f5e, -0.62, 0.14, 0.62);
+        addBox(0.28, 0.12, 0.28, 0xfbbf24, 0.62, 0.14, -0.62);
+      } else if (b === 'tour_museum') {
+        addBox(1.68, 0.2, 1.48, 0xcbd5e1, 0, 0.1, 0);
+        addBox(1.45, 0.85, 1.25, 0xf8fafc, 0, 0.62, 0);
+        [-0.55, -0.18, 0.18, 0.55].forEach(cx => addCyl(0.06, 0.07, 0.85, 8, 0xe2e8f0, cx, 0.62, 0.68));
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.35, metalness: 0.4 }));
+        dome.position.y = 1.05; grp.add(dome);
+      } else if (b === 'tour_tower') {
+        addBox(1.4, 0.45, 1.4, 0x334155, 0, 0.22, 0);
+        addCyl(0.14, 0.42, 4.1, 14, 0xe2e8f0, 0, 2.25, 0, { metalness: 0.4, roughness: 0.3 });
+        addCyl(0.68, 0.48, 0.42, 16, 0x38bdf8, 0, 3.35, 0, { emissive: 0x0284c7, emissiveIntensity: 0.35 });
+        addCyl(0.03, 0.06, 0.9, 8, 0xfbbf24, 0, 4.65, 0, { emissive: 0xf59e0b, emissiveIntensity: 0.6 });
+      }
+
+      return grp;
+    }
+
+    function refreshAnimatedRefs() {
+      animatedBlades = [];
+      animatedSmoke = [];
+      buildingGroup.traverse(obj => {
+        if (obj.name === 'wind_blades') animatedBlades.push(obj);
+        else if (obj.name === 'smoke_puff') animatedSmoke.push(obj);
+      });
+    }
+
+    function rebuildBuildingMesh(x, z, batch = false) {
+      const key = `${x},${z}`;
+      if (buildingMeshes.has(key)) {
+        buildingGroup.remove(buildingMeshes.get(key));
+        buildingMeshes.delete(key);
+      }
+      const mesh = createBuildingMesh(state.grid[z][x]);
+      buildingGroup.add(mesh);
+      buildingMeshes.set(key, mesh);
+      if (!batch) refreshAnimatedRefs();
+    }
+
+    function rebuildAllBuildings() {
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          rebuildBuildingMesh(x, z, true);
+        }
+      }
+      refreshAnimatedRefs();
+    }
+
+    // ==================== VEHICLES & OUTBREAK RINGS ====================
+    function spawnVehicle() {
+      if (vehicles.length > 26) return;
+      const roadTiles = [];
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          if (state.grid[z][x].building === 'road') roadTiles.push(state.grid[z][x]);
+        }
+      }
+      if (roadTiles.length < 2) return;
+      const start = roadTiles[Math.floor(Math.random() * roadTiles.length)];
+      const isTourist = Math.random() < Math.min(0.6, state.tourismRating * 0.12);
+      const color = isTourist ? 0x38bdf8 : 0xfbbf24;
+      const mesh = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.42), new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.3 }));
+      body.position.y = 0.08; body.castShadow = true;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.22), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 }));
+      cab.position.set(0, 0.17, -0.02);
+      mesh.add(body, cab);
+      mesh.position.set(start.x * TILE_SIZE + TILE_SIZE / 2, 0.24, start.z * TILE_SIZE + TILE_SIZE / 2);
+      vehicleGroup.add(mesh);
+      vehicles.push({ mesh, x: start.x, z: start.z, tx: start.x, tz: start.z, prog: 1 });
+    }
+
+    function updateVehicles(dt) {
+      if (Math.random() < 0.05 && state.speed > 0) spawnVehicle();
+      for (let i = vehicles.length - 1; i >= 0; i--) {
+        const v = vehicles[i];
+        v.prog += dt * 1.4 * state.speed;
+        if (v.prog >= 1) {
+          v.x = v.tx; v.z = v.tz;
+          const dirs = [[1,0],[-1,0],[0,1],[0,-1]].filter(([dx, dz]) => {
+            const nx = v.x + dx, nz = v.z + dz;
+            return nx >= 0 && nx < GRID_SIZE && nz >= 0 && nz < GRID_SIZE && state.grid[nz][nx].building === 'road';
+          });
+          if (!dirs.length) {
+            vehicleGroup.remove(v.mesh);
+            vehicles.splice(i, 1);
+            continue;
+          }
+          const [dx, dz] = dirs[Math.floor(Math.random() * dirs.length)];
+          v.tx = v.x + dx; v.tz = v.z + dz;
+          v.prog = 0;
+        }
+        const cx = (v.x + (v.tx - v.x) * v.prog) * TILE_SIZE + TILE_SIZE / 2;
+        const cz = (v.z + (v.tz - v.z) * v.prog) * TILE_SIZE + TILE_SIZE / 2;
+        v.mesh.position.set(cx, 0.24, cz);
+        if (v.tx !== v.x || v.tz !== v.z) {
+          v.mesh.rotation.y = Math.atan2(v.tx - v.x, v.tz - v.z);
+        }
+      }
+    }
+
+    function syncOutbreakRings() {
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const tile = state.grid[z][x];
+          const key = `${x},${z}`;
+          if (tile.outbreak > 0 && !outbreakRings.has(key)) {
+            const ring = new THREE.Mesh(
+              new THREE.RingGeometry(0.7, 1.05, 24),
+              new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.set(x * TILE_SIZE + TILE_SIZE / 2, 0.35, z * TILE_SIZE + TILE_SIZE / 2);
+            fxGroup.add(ring);
+            outbreakRings.set(key, ring);
+          } else if (tile.outbreak <= 0 && outbreakRings.has(key)) {
+            fxGroup.remove(outbreakRings.get(key));
+            outbreakRings.delete(key);
+          }
+        }
+      }
+    }
+
+    // ==================== SIMULATION ENGINE ====================
+    function dist(x1, z1, x2, z2) {
+      return Math.hypot(x1 - x2, z1 - z2);
+    }
+
+    function runSimulationTick() {
+      state.tickCount++;
+      if (state.droughtTimer > 0) state.droughtTimer--;
+      if (state.festivalTimer > 0) state.festivalTimer--;
+
+      // 1. Reset spatial fields
+      const sources = [];
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          const t = state.grid[z][x];
+          t.pollution = 0;
+          t.healthCov = 0;
+          if (t.quarantined > 0) t.quarantined--;
+          if (t.building) sources.push(t);
+        }
+      }
+
+      // 2. Compute MW Capacity & Demand, Upkeep, Pollution, Health Coverage, Appeal
+      let mwCap = 0, mwDemand = 0, upkeep = 0, totalAppeal = 0;
+      let factoryTax = 0, marketCount = 0;
+
+      for (const s of sources) {
+        const def = BUILDINGS[s.building];
+        if (!def) continue;
+        upkeep += def.upkeep || 0;
+
+        if (def.mw) {
+          let mult = (s.building === 'power_wind' && s.terrain === 'hill') ? 1.5 : 1;
+          if (state.policies.green && (s.building === 'power_solar' || s.building === 'power_wind')) mult *= 1.25;
+          mwCap += def.mw * mult;
+        }
+        if (s.building === 'house') {
+          mwDemand += HOUSE_LEVELS[s.level - 1].power;
+        } else {
+          mwDemand += def.power || 0;
+        }
+
+        if (s.building === 'factory') {
+          for (let dz = -3; dz <= 3; dz++) {
+            for (let dx = -3; dx <= 3; dx++) {
+              const nx = s.x + dx, nz = s.z + dz;
+              if (state.grid[nz]?.[nx]) state.grid[nz][nx].pollution += Math.max(0, 35 - dist(s.x, s.z, nx, nz) * 8);
+            }
+          }
+        }
+        if (s.building === 'power_diesel') {
+          for (let dz = -2; dz <= 2; dz++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              const nx = s.x + dx, nz = s.z + dz;
+              if (state.grid[nz]?.[nx]) state.grid[nz][nx].pollution += 18;
+            }
+          }
+        }
+        if (def.radius) {
+          const r = Math.ceil(def.radius);
+          const strength = s.building === 'health_lab' ? 4 : (s.building === 'health_hosp' ? 3 : 2);
+          for (let dz = -r; dz <= r; dz++) {
+            for (let dx = -r; dx <= r; dx++) {
+              const nx = s.x + dx, nz = s.z + dz;
+              if (state.grid[nz]?.[nx] && dist(s.x, s.z, nx, nz) <= def.radius) {
+                state.grid[nz][nx].healthCov += strength;
+              }
+            }
+          }
+        }
+        if (def.appeal) {
+          let ap = def.appeal;
+          if (s.building === 'tour_tower' && (s.terrain === 'hill' || hasAdjacentTerrain(s.x, s.z, 'river'))) ap *= 1.3;
+          totalAppeal += ap;
+        }
+        if (s.building === 'market') marketCount++;
+      }
+
+      const powerRatio = mwDemand === 0 ? 1 : mwCap / mwDemand;
+      const brownout = powerRatio < 1;
+
+      // 3. Food, Population, Tax, Health & Outbreaks
+      let foodProd = 0, pop = 0, resTax = 0, totalHygiene = 0, houseCount = 0, activeOutbreaks = 0;
+
+      for (const s of sources) {
+        s.powerOk = !brownout;
+        if (s.building === 'farm_small' || s.building === 'farm_irrigated' || s.building === 'farm_hydro') {
+          let yieldVal = BUILDINGS[s.building].food;
+          if (s.building === 'farm_irrigated' && hasAdjacentTerrain(s.x, s.z, 'river')) yieldVal *= 1.3;
+          if (s.building !== 'farm_hydro') {
+            const pollPenalty = Math.min(0.55, s.pollution * 0.012);
+            yieldVal *= (1 - pollPenalty);
+            if (state.droughtTimer > 0) yieldVal *= 0.6;
+          }
+          foodProd += yieldVal;
+        } else if (s.building === 'factory' && !brownout) {
+          factoryTax += 32;
+        } else if (s.building === 'house') {
+          houseCount++;
+          const hDef = HOUSE_LEVELS[s.level - 1];
+          pop += s.quarantined > 0 ? Math.floor(hDef.pop * 0.5) : hDef.pop;
+          resTax += s.quarantined > 0 ? 0 : hDef.tax;
+
+          // Hygiene calc
+          const polHealthBonus = state.policies.health ? 15 : 0;
+          const polPollMult = state.policies.transit ? 0.75 : 1;
+          const targetHyg = Math.max(15, Math.min(100, 72 + polHealthBonus + s.healthCov * 10 - s.level * 6 - (s.pollution * polPollMult) * 0.5));
+          s.hygiene += (targetHyg - s.hygiene) * 0.15;
+          totalHygiene += s.hygiene;
+
+          // Outbreak progression
+          if (s.outbreak > 0) {
+            activeOutbreaks++;
+            if (s.healthCov >= 4 || s.quarantined > 0) {
+              s.outbreak = Math.max(0, s.outbreak - 15);
+            } else if (Math.random() < 0.28) {
+              // Spread to neighbor
+              const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+              const [dx, dz] = dirs[Math.floor(Math.random() * 4)];
+              const nb = state.grid[s.z + dz]?.[s.x + dx];
+              if (nb && nb.building === 'house' && nb.outbreak === 0 && nb.quarantined === 0) {
+                nb.outbreak = 50;
+                showToast('⚠️ Plague spread to an adjacent block!', 'crimson');
+              }
+            }
+          } else if (s.hygiene < 52 && Math.random() < 0.015) {
+            s.outbreak = 60;
+            AudioFX.play('alert');
+            showToast('🚨 Outbreak sparked! Click the red ring to contain it.', 'crimson');
+          }
+
+          // Auto-upgrade housing
+          if (!brownout && s.outbreak === 0 && s.level < 4 && state.foodProd >= state.foodDemand) {
+            const canTier = (s.level === 1 && state.tier >= 2) || (s.level === 2 && state.tier >= 3) || (s.level === 3 && state.tier >= 4);
+            const hasPark = hasNearbyBuilding(s.x, s.z, 'tour_park', 4) || hasNearbyBuilding(s.x, s.z, 'tour_garden', 5);
+            if (canTier && s.healthCov >= s.level && (s.level === 1 || hasPark) && Math.random() < 0.08) {
+              s.level++;
+              rebuildBuildingMesh(s.x, s.z);
+              AudioFX.play('upgrade');
+              showToast(`🏙️ Housing upgraded to ${HOUSE_LEVELS[s.level - 1].name}!`, 'sky');
+            }
+          }
+        }
+      }
+
+      const foodDemand = Math.ceil(pop * 0.5);
+      const foodBalance = Math.round(foodProd - foodDemand);
+      const foodImportCost = foodBalance < 0 ? Math.abs(foodBalance) * 1.4 : 0;
+      const foodExportRev = foodBalance > 0 ? foodBalance * 0.3 : 0;
+
+      const avgHealth = houseCount > 0 ? Math.round(totalHygiene / houseCount) : 95;
+      const healthIndex = Math.max(10, avgHealth - activeOutbreaks * 8 - (brownout ? 10 : 0));
+
+      // Pollution & Tourism
+      let totalPollution = 0;
+      for (const s of sources) if (s.building === 'factory' || s.building === 'power_diesel') totalPollution += 8;
+      const netAppeal = Math.max(0.2, (totalAppeal * 0.06) + 1.0 - (totalPollution * 0.04) - activeOutbreaks * 0.8);
+      const tourismRating = Math.min(5.0, Number(netAppeal.toFixed(1)));
+      const tourMult = (state.festivalTimer > 0 ? 2.5 : 1) * (state.policies.marketing ? 1.35 : 1);
+      const touristRev = Math.round(tourismRating * 14 * tourMult);
+      const marketTax = marketCount * (8 + Math.min(25, pop * 0.005));
+      const policyUpkeep = POLICY_LIST.reduce((acc, p) => acc + (state.policies[p.id] ? p.cost : 0), 0);
+
+      let loanPayment = 0;
+      if (state.loan.balance > 0) {
+        loanPayment = Math.min(state.loan.balance, state.loan.rate);
+        state.loan.balance -= loanPayment;
+        if (state.loan.balance === 0) showToast('🏦 City loan paid off in full!', 'emerald');
+      }
+      const netCashflow = Math.round(resTax + marketTax + factoryTax + touristRev + foodExportRev - upkeep - policyUpkeep - foodImportCost - loanPayment);
+
+      state.pop = Math.max(50, pop);
+      state.foodProd = Math.round(foodProd);
+      state.foodDemand = foodDemand;
+      state.mwCap = Math.round(mwCap);
+      state.mwDemand = Math.round(mwDemand);
+      state.healthIndex = healthIndex;
+      state.tourismRating = tourismRating;
+      state.cashflow = netCashflow;
+      state.cash += netCashflow;
+      const polHappy = state.policies.transit ? 10 : 0;
+      state.happiness = Math.max(15, Math.min(100, Math.round(70 + polHappy + (foodBalance >= 0 ? 10 : -20) + (brownout ? -18 : 8) + (healthIndex - 70) * 0.3)));
+
+      // Check Achievements
+      for (const a of ACHIEVEMENT_LIST) {
+        if (!state.achievements[a.id] && a.check()) {
+          state.achievements[a.id] = true;
+          state.cash += a.reward;
+          AudioFX.play('upgrade');
+          showToast(`🏆 Achievement: ${a.name} (+$${a.reward})!`, 'emerald');
+        }
+      }
+
+      // Toggle Outbreak Jump Button
+      const jumpBtn = document.getElementById('btn-outbreak-jump');
+      if (activeOutbreaks > 0) jumpBtn.classList.remove('hidden');
+      else jumpBtn.classList.add('hidden');
+
+      // Check Tier Progression
+      for (let i = TIERS.length - 1; i >= 0; i--) {
+        if (state.pop >= TIERS[i].minPop && state.tier < TIERS[i].tier) {
+          state.tier = TIERS[i].tier;
+          AudioFX.play('upgrade');
+          showToast(`🎉 Milestone Reached: Tier ${state.tier} — ${TIERS[i].name}!`, 'emerald');
+          if (state.tier === 3) {
+            showToast('🗺️ Map borders expanded to full 28×28 Valley!', 'sky');
+            buildTerrainScene();
+            rebuildAllBuildings();
+          }
+          renderBuildDock();
+          break;
+        }
+      }
+
+      // Random Civic Events
+      state.eventCooldown--;
+      if (state.eventCooldown <= 0) {
+        state.eventCooldown = 45 + Math.floor(Math.random() * 25);
+        triggerRandomEvent();
+      }
+
+      syncOutbreakRings();
+      updateHUD();
+      if (state.selectedTile) updateInspector(state.selectedTile.x, state.selectedTile.z);
+      if (state.tickCount % 5 === 0) saveGame(true);
+    }
+
+    function hasAdjacentTerrain(x, z, terrain) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (state.grid[z + dz]?.[x + dx]?.terrain === terrain) return true;
+        }
+      }
+      return false;
+    }
+
+    function hasNearbyBuilding(x, z, bId, radius) {
+      for (let dz = -radius; dz <= radius; dz++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (state.grid[z + dz]?.[x + dx]?.building === bId) return true;
+        }
+      }
+      return false;
+    }
+
+    // ==================== RANDOM CIVIC EVENTS ====================
+    function triggerRandomEvent() {
+      const prevSpeed = state.speed;
+      const r = Math.random();
+      if (r < 0.28) {
+        state.droughtTimer = 45;
+        showToast('☀️ Drought Season! Unirrigated farm yields -40% for 45s.', 'amber');
+      } else if (r < 0.55 && state.happiness > 70 && state.healthIndex > 75) {
+        state.festivalTimer = 35;
+        showToast('🎉 Valley Cultural Festival! Tourist revenue +150% for 35s.', 'sky');
+      } else if (r < 0.8) {
+        state.speed = 0; updateSpeedButtons();
+        openModal(
+          '🚢 Highway Fever Alert',
+          'A contagious strain has been detected at the valley highway checkpoint. Spend $400 on immediate quarantine screening, or risk a local outbreak?',
+          [
+            { label: 'Screen ($400)', cls: 'bg-emerald-500 text-slate-950', onClick: () => {
+              if (state.cash >= 400) { state.cash -= 400; showToast('✅ Checkpoint secured!', 'emerald'); }
+              else { sparkRandomOutbreak(); }
+              state.speed = prevSpeed || 1; updateSpeedButtons(); closeModal();
+            }},
+            { label: 'Risk It', cls: 'bg-rose-600 text-white', onClick: () => {
+              sparkRandomOutbreak();
+              state.speed = prevSpeed || 1; updateSpeedButtons(); closeModal();
+            }}
+          ]
+        );
+      } else {
+        state.speed = 0; updateSpeedButtons();
+        openModal(
+          '🏭 Industrial Investor Offer',
+          'A manufacturing consortium offers $2,500 upfront to build a Heavy Factory in your valley. Great for treasury, risky for air quality and tourism.',
+          [
+            { label: 'Accept (+$2,500)', cls: 'bg-amber-500 text-slate-950', onClick: () => {
+              state.cash += 2500;
+              showToast('💰 Received $2,500 industrial grant!', 'amber');
+              state.speed = prevSpeed || 1; updateSpeedButtons(); closeModal();
+            }},
+            { label: 'Decline (+Eco Pride)', cls: 'bg-slate-700 text-white', onClick: () => {
+              state.happiness = Math.min(100, state.happiness + 4);
+              state.speed = prevSpeed || 1; updateSpeedButtons(); closeModal();
+            }}
+          ]
+        );
+      }
+    }
+
+    function sparkRandomOutbreak() {
+      const houses = [];
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          if (state.grid[z][x].building === 'house' && state.grid[z][x].outbreak === 0) houses.push(state.grid[z][x]);
+        }
+      }
+      if (houses.length) {
+        const pick = houses[Math.floor(Math.random() * houses.length)];
+        pick.outbreak = 70;
+        AudioFX.play('alert');
+        syncOutbreakRings();
+        showToast(`🚨 Fever outbreak at (${pick.x}, ${pick.z})!`, 'crimson');
+      }
+    }
+
+    // ==================== INTERACTION: PAN, PINCH-ZOOM & TAP ====================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let isPointerDown = false;
+    let pointerMoved = 0;
+    let lastX = 0, lastY = 0;
+    let activeTouches = [];
+    let lastPinchDist = 0;
+
+    function getTileAtClient(clientX, clientY) {
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      if (!raycaster.ray.intersectPlane(groundPlane, planeHit)) return null;
+      const x = Math.floor(planeHit.x / TILE_SIZE);
+      const z = Math.floor(planeHit.z / TILE_SIZE);
+      if (x < 0 || x >= GRID_SIZE || z < 0 || z >= GRID_SIZE) return null;
+      return { x, z };
+    }
+
+    function panCamera(dx, dy) {
+      const scale = camState.distance * 0.0022;
+      const cos = Math.cos(camState.yaw);
+      const sin = Math.sin(camState.yaw);
+      camState.desiredTargetX -= (dx * cos + dy * sin) * scale;
+      camState.desiredTargetZ -= (-dx * sin + dy * cos) * scale;
+      const maxCoord = GRID_SIZE * TILE_SIZE;
+      camState.desiredTargetX = Math.max(0, Math.min(maxCoord, camState.desiredTargetX));
+      camState.desiredTargetZ = Math.max(0, Math.min(maxCoord, camState.desiredTargetZ));
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      AudioFX.init();
+      if (e.pointerType === 'touch') return;
+      isPointerDown = true;
+      pointerMoved = 0;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (isPointerDown) {
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        pointerMoved += Math.hypot(dx, dy);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        if (pointerMoved > 4) panCamera(dx, dy);
+      } else {
+        const hit = getTileAtClient(e.clientX, e.clientY);
+        if (hit && isTileUnlocked(hit.x, hit.z)) {
+          const cx = hit.x * TILE_SIZE + TILE_SIZE / 2;
+          const cz = hit.z * TILE_SIZE + TILE_SIZE / 2;
+          cursorMesh.visible = true;
+          cursorMesh.position.set(cx, 0.25, cz);
+          cursorMesh.material.color.setHex(state.selectedTool === 'bulldoze' ? 0xef4444 : 0x38bdf8);
+
+          const hoverDef = BUILDINGS[state.selectedTool];
+          if (hoverDef && hoverDef.radius) {
+            radiusRingMesh.visible = true;
+            radiusRingMesh.position.set(cx, 0.28, cz);
+            const rWorld = hoverDef.radius * TILE_SIZE;
+            radiusRingMesh.scale.set(rWorld, rWorld, 1);
+          } else {
+            radiusRingMesh.visible = false;
+          }
+        } else {
+          cursorMesh.visible = false;
+          radiusRingMesh.visible = false;
+        }
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (isPointerDown && pointerMoved < 8 && e.button === 0) {
+        const hit = getTileAtClient(e.clientX, e.clientY);
+        if (hit) handleTileTap(hit.x, hit.z, e.clientX, e.clientY);
+      }
+      isPointerDown = false;
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      camState.desiredDistance = Math.max(10, Math.min(54, camState.desiredDistance + e.deltaY * 0.025));
+    }, { passive: false });
+
+    // Touch Events (1-finger Pan + Tap, 2-finger Pinch Zoom)
+    canvas.addEventListener('touchstart', (e) => {
+      AudioFX.init();
+      activeTouches = Array.from(e.touches);
+      pointerMoved = 0;
+      if (activeTouches.length === 1) {
+        lastX = activeTouches[0].clientX;
+        lastY = activeTouches[0].clientY;
+      } else if (activeTouches.length === 2) {
+        lastPinchDist = Math.hypot(
+          activeTouches[0].clientX - activeTouches[1].clientX,
+          activeTouches[0].clientY - activeTouches[1].clientY
+        );
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const touches = Array.from(e.touches);
+      if (touches.length === 1 && activeTouches.length === 1) {
+        const dx = touches[0].clientX - lastX;
+        const dy = touches[0].clientY - lastY;
+        pointerMoved += Math.hypot(dx, dy);
+        lastX = touches[0].clientX;
+        lastY = touches[0].clientY;
+        panCamera(dx, dy);
+      } else if (touches.length === 2) {
+        const distNow = Math.hypot(
+          touches[0].clientX - touches[1].clientX,
+          touches[0].clientY - touches[1].clientY
+        );
+        if (lastPinchDist > 0) {
+          const delta = lastPinchDist - distNow;
+          camState.desiredDistance = Math.max(10, Math.min(54, camState.desiredDistance + delta * 0.08));
+        }
+        lastPinchDist = distNow;
+        pointerMoved = 99;
+      }
+      activeTouches = touches;
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+      if (activeTouches.length === 1 && pointerMoved < 12 && e.changedTouches.length === 1) {
+        const t = e.changedTouches[0];
+        const hit = getTileAtClient(t.clientX, t.clientY);
+        if (hit) handleTileTap(hit.x, hit.z, t.clientX, t.clientY);
+      }
+      activeTouches = Array.from(e.touches);
+      if (activeTouches.length === 1) {
+        lastX = activeTouches[0].clientX;
+        lastY = activeTouches[0].clientY;
+      }
+    });
+
+    function handleTileTap(x, z, screenX, screenY) {
+      if (!isTileUnlocked(x, z)) {
+        showToast('🔒 Unlocks at Tier 3 (5,000 Pop)!', 'amber');
+        return;
+      }
+      const tile = state.grid[z][x];
+
+      if (state.selectedTool === 'inspect' || (tile.building && state.selectedTool !== 'bulldoze')) {
+        state.selectedTile = { x, z };
+        updateInspector(x, z);
+        return;
+      }
+
+      if (state.selectedTool === 'bulldoze') {
+        if (!tile.building) return;
+        const refund = Math.floor((BUILDINGS[tile.building]?.cost || 0) * 0.5);
+        state.cash += refund;
+        tile.building = null;
+        tile.level = 1;
+        tile.outbreak = 0;
+        AudioFX.play('clear');
+        rebuildBuildingMesh(x, z);
+        syncOutbreakRings();
+        spawnPopup(screenX, screenY, `+$${refund}`, '#fbbf24');
+        updateHUD();
+        return;
+      }
+
+      const def = BUILDINGS[state.selectedTool];
+      if (!def) return;
+      if (tile.terrain === 'river' && def.id !== 'road') {
+        showToast('🌊 Only Roads (Bridges) can be built on the river!', 'sky');
+        return;
+      }
+      if (state.cash < def.cost) {
+        AudioFX.play('alert');
+        showToast(`💸 Need $${def.cost} to build ${def.name}`, 'crimson');
+        return;
+      }
+
+      state.cash -= def.cost;
+      tile.building = def.id;
+      tile.level = 1;
+      if (tile.terrain === 'forest') tile.terrain = 'grass';
+      AudioFX.play('build');
+      rebuildBuildingMesh(x, z);
+      spawnPopup(screenX, screenY, `-$${def.cost}`, '#38bdf8');
+      updateHUD();
+    }
+
+    // ==================== UI RENDERING ====================
+    function updateHUD() {
+      document.getElementById('hud-cash').textContent = `$${state.cash.toLocaleString()}`;
+      const cfEl = document.getElementById('hud-cashflow');
+      cfEl.textContent = `${state.cashflow >= 0 ? '+' : ''}$${state.cashflow}/s`;
+      cfEl.className = `text-[10px] sm:text-xs font-semibold ${state.cashflow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      document.getElementById('hud-pop').textContent = state.pop.toLocaleString();
+      const foodBal = state.foodProd - state.foodDemand;
+      const foodEl = document.getElementById('hud-food');
+      foodEl.textContent = `${foodBal >= 0 ? '+' : ''}${foodBal}`;
+      foodEl.className = `font-bold text-xs sm:text-sm ${foodBal >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      const pwrEl = document.getElementById('hud-power');
+      pwrEl.textContent = `${state.mwDemand}/${state.mwCap} MW`;
+      pwrEl.className = `font-bold text-xs sm:text-sm ${state.mwDemand <= state.mwCap ? 'text-amber-300' : 'text-rose-400'}`;
+
+      const hEl = document.getElementById('hud-health');
+      hEl.textContent = `${state.healthIndex}%`;
+      hEl.className = `font-bold text-xs sm:text-sm ${state.healthIndex >= 75 ? 'text-emerald-300' : 'text-rose-400'}`;
+
+      document.getElementById('hud-tourism').textContent = state.tourismRating.toFixed(1);
+
+      const tDef = TIERS[state.tier - 1];
+      document.getElementById('hud-tier-badge').textContent = `Tier ${state.tier} • ${tDef.name.split(' ')[0]}`;
+      document.getElementById('hud-happiness').innerHTML = `😊 ${state.happiness}% • ★ <span id="hud-tourism" class="text-sky-300 font-semibold">${state.tourismRating.toFixed(1)}</span>`;
+      const bankBtn = document.getElementById('btn-bank');
+      if (bankBtn) bankBtn.textContent = state.loan.balance > 0 ? `🏦 -$${state.loan.balance}` : '🏦 Bank';
+    }
+
+    function renderBuildDock() {
+      const row = document.getElementById('build-items-row');
+      row.innerHTML = '';
+      const items = Object.values(BUILDINGS).filter(b => b.tab === state.activeTab);
+      for (const b of items) {
+        const locked = state.tier < b.tier;
+        const active = state.selectedTool === b.id;
+        const btn = document.createElement('button');
+        btn.className = `shrink-0 w-28 sm:w-32 p-2 rounded-xl border text-left transition ${
+          locked ? 'bg-slate-900/60 border-slate-800 opacity-55 cursor-not-allowed' :
+          active ? 'bg-sky-500/20 border-sky-400 shadow-lg' : 'bg-slate-800/80 border-slate-700 hover:bg-slate-700/80'
+        }`;
+        btn.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-base">${b.icon}</span>
+            <span class="text-[11px] font-bold ${locked ? 'text-slate-500' : 'text-emerald-400'}">${locked ? 'Tier ' + b.tier : '$' + b.cost}</span>
+          </div>
+          <div class="mt-1 font-semibold text-xs text-white truncate">${b.name}</div>
+          <div class="text-[10px] text-slate-400 truncate">${b.mw ? '+' + b.mw + ' MW' : (b.food ? '+' + b.food + ' Food' : (b.appeal ? '+' + b.appeal + ' ★' : 'Upkeep $' + b.upkeep))}</div>
+        `;
+        btn.addEventListener('click', () => {
+          if (locked) { showToast(`🔒 Unlocks at Tier ${b.tier}`, 'amber'); return; }
+          state.selectedTool = b.id;
+          updateToolModeButtons();
+          renderBuildDock();
+        });
+        row.appendChild(btn);
+      }
+    }
+
+    function updateInspector(x, z) {
+      const panel = document.getElementById('inspector-panel');
+      const tile = state.grid[z][x];
+      panel.classList.remove('hidden');
+
+      const def = tile.building ? BUILDINGS[tile.building] : null;
+      document.getElementById('insp-title').textContent = def ? (tile.building === 'house' ? HOUSE_LEVELS[tile.level - 1].name : def.name) : `Terrain: ${tile.terrain.toUpperCase()}`;
+      document.getElementById('insp-subtitle').textContent = `Tile (${x}, ${z}) • ${tile.terrain}`;
+
+      const stats = [];
+      if (def) stats.push(`<div>${def.desc}</div>`);
+      if (tile.building === 'house') {
+        const h = HOUSE_LEVELS[tile.level - 1];
+        stats.push(`<div>👥 Population: <strong class="text-white">${h.pop}</strong> • Tax: <strong class="text-emerald-400">$${h.tax}/s</strong></div>`);
+        stats.push(`<div>🏥 Hygiene: <strong class="${tile.hygiene >= 65 ? 'text-emerald-400' : 'text-rose-400'}">${Math.round(tile.hygiene)}%</strong> • Coverage: <strong>${tile.healthCov}</strong></div>`);
+      }
+      if (tile.outbreak > 0) {
+        stats.push(`<div class="p-2 rounded-lg bg-rose-950/80 border border-rose-500/50 text-rose-200 font-semibold outbreak-pulse">🚨 ACTIVE OUTBREAK! Spread risk high.</div>`);
+      }
+      if (tile.quarantined > 0) {
+        stats.push(`<div class="text-amber-300 font-semibold">🚧 Quarantined (${tile.quarantined}s)</div>`);
+      }
+      document.getElementById('insp-stats').innerHTML = stats.join('');
+
+      const act = document.getElementById('insp-actions');
+      act.innerHTML = '';
+      if (tile.outbreak > 0) {
+        const vBtn = document.createElement('button');
+        vBtn.className = 'px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold hover:bg-emerald-400';
+        vBtn.textContent = '💉 Vaccinate ($250)';
+        vBtn.addEventListener('click', () => {
+          if (state.cash < 250) { showToast('Need $250!', 'crimson'); return; }
+          state.cash -= 250;
+          tile.outbreak = 0;
+          AudioFX.play('upgrade');
+          syncOutbreakRings();
+          updateInspector(x, z);
+          updateHUD();
+        });
+        const qBtn = document.createElement('button');
+        qBtn.className = 'px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400';
+        qBtn.textContent = '🚧 Quarantine ($80)';
+        qBtn.addEventListener('click', () => {
+          if (state.cash < 80) { showToast('Need $80!', 'crimson'); return; }
+          state.cash -= 80;
+          tile.quarantined = 25;
+          updateInspector(x, z);
+          updateHUD();
+        });
+        act.appendChild(vBtn);
+        act.appendChild(qBtn);
+      }
+      if (tile.building) {
+        const dBtn = document.createElement('button');
+        dBtn.className = 'px-2.5 py-1.5 rounded-lg bg-rose-600/80 text-white text-xs font-semibold hover:bg-rose-500';
+        dBtn.textContent = `🚜 Demolish (+$${Math.floor((def?.cost || 0) * 0.5)})`;
+        dBtn.addEventListener('click', () => {
+          state.cash += Math.floor((def?.cost || 0) * 0.5);
+          tile.building = null;
+          tile.outbreak = 0;
+          AudioFX.play('clear');
+          rebuildBuildingMesh(x, z);
+          syncOutbreakRings();
+          panel.classList.add('hidden');
+          state.selectedTile = null;
+          updateHUD();
+        });
+        act.appendChild(dBtn);
+      }
+    }
+
+    function updateToolModeButtons() {
+      const insp = document.getElementById('btn-inspect-mode');
+      const bull = document.getElementById('btn-bulldoze-mode');
+      insp.className = `px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold border whitespace-nowrap ${state.selectedTool === 'inspect' ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-slate-800 text-slate-200 border-slate-700'}`;
+      bull.className = `px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold border whitespace-nowrap ${state.selectedTool === 'bulldoze' ? 'bg-rose-500 text-white border-rose-400' : 'bg-rose-950/70 text-rose-300 border-rose-800/60'}`;
+    }
+
+    function updateSpeedButtons() {
+      document.querySelectorAll('.speed-btn').forEach(btn => {
+        const sp = Number(btn.dataset.speed);
+        btn.className = `speed-btn px-2 py-1 rounded-lg text-[11px] font-semibold transition ${
+          state.speed === sp ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+        }`;
+      });
+    }
+
+    function showToast(msg, tone = 'sky') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      const colors = {
+        sky: 'bg-slate-900/95 border-sky-500/50 text-sky-200',
+        emerald: 'bg-slate-900/95 border-emerald-500/50 text-emerald-200',
+        amber: 'bg-slate-900/95 border-amber-500/50 text-amber-200',
+        crimson: 'bg-rose-950/95 border-rose-500/70 text-rose-100'
+      };
+      el.className = `px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-xl ${colors[tone] || colors.sky}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    function spawnPopup(x, y, text, color) {
+      const el = document.createElement('div');
+      el.className = 'floating-popup';
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.style.color = color;
+      el.textContent = text;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1300);
+    }
+
+    function openModal(title, htmlBody, buttons) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = htmlBody;
+      const act = document.getElementById('modal-actions');
+      act.innerHTML = '';
+      for (const b of buttons) {
+        const btn = document.createElement('button');
+        btn.className = `px-3.5 py-2 rounded-xl text-xs font-bold transition ${b.cls}`;
+        btn.textContent = b.label;
+        btn.addEventListener('click', b.onClick);
+        act.appendChild(btn);
+      }
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+    }
+
+    // ==================== SAVE / LOAD ====================
+    const SAVE_KEY = 'horizon_valley_save_v1';
+    function saveGame(silent = false) {
+      try {
+        const payload = {
+          cash: state.cash, tier: state.tier, happiness: state.happiness,
+          loan: state.loan, policies: state.policies, achievements: state.achievements, timeMode: state.timeMode,
+          grid: state.grid.map(r => r.map(t => ({ x: t.x, z: t.z, terrain: t.terrain, building: t.building, level: t.level, hygiene: Math.round(t.hygiene), outbreak: t.outbreak })))
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+        if (!silent) showToast('💾 City saved to browser storage!', 'emerald');
+      } catch (e) {}
+    }
+
+    function loadGame() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return false;
+        const data = JSON.parse(raw);
+        if (!data.grid || data.grid.length !== GRID_SIZE) return false;
+        state.cash = data.cash ?? 2500;
+        state.tier = data.tier ?? 1;
+        state.happiness = data.happiness ?? 88;
+        if (data.loan) state.loan = { ...state.loan, ...data.loan };
+        if (data.policies) state.policies = { ...state.policies, ...data.policies };
+        if (data.achievements) state.achievements = { ...state.achievements, ...data.achievements };
+        if (data.timeMode) state.timeMode = data.timeMode;
+        state.grid = data.grid.map(r => r.map(t => ({ ...t, pollution: 0, quarantined: 0, powerOk: true, healthCov: 0 })));
+        return true;
+      } catch (e) { return false; }
+    }
+
+    // ==================== EVENT WIRING ====================
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.className = `tab-btn px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition ${
+            b.dataset.tab === state.activeTab ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
+          }`;
+        });
+        renderBuildDock();
+      });
+    });
+
+    document.querySelectorAll('.overlay-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.overlay = btn.dataset.overlay;
+        document.querySelectorAll('.overlay-btn').forEach(b => {
+          b.className = `overlay-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+            b.dataset.overlay === state.overlay ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'
+          }`;
+        });
+        refreshAllTileOverlays();
+      });
+    });
+
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.speed = Number(btn.dataset.speed);
+        updateSpeedButtons();
+      });
+    });
+
+    document.getElementById('btn-inspect-mode').addEventListener('click', () => {
+      state.selectedTool = 'inspect';
+      updateToolModeButtons();
+      renderBuildDock();
+    });
+    document.getElementById('btn-bulldoze-mode').addEventListener('click', () => {
+      state.selectedTool = 'bulldoze';
+      updateToolModeButtons();
+      renderBuildDock();
+    });
+    document.getElementById('insp-close').addEventListener('click', () => {
+      document.getElementById('inspector-panel').classList.add('hidden');
+      state.selectedTile = null;
+    });
+    document.getElementById('modal-close').addEventListener('click', closeModal);
+
+    document.getElementById('btn-bank').addEventListener('click', () => {
+      const renderBank = () => {
+        const hasLoan = state.loan.balance > 0;
+        const body = `
+          <div class="p-3 rounded-xl bg-slate-800/80 border border-slate-700 mb-3">
+            <div class="text-xs text-slate-400">Active Loan Balance</div>
+            <div class="text-lg font-bold ${hasLoan ? 'text-amber-300' : 'text-emerald-400'}">${hasLoan ? '$' + state.loan.balance.toLocaleString() + ' (-$' + state.loan.rate + '/s)' : 'Debt-Free ($0)'}</div>
+          </div>
+          <div class="space-y-2">
+            <button data-loan="1000,1200,25" class="loan-opt w-full flex justify-between items-center p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs">
+              <span class="font-bold text-white">Small Municipal Bond (+$1,000)</span>
+              <span class="text-amber-300">Repay $1,200 ($25/s)</span>
+            </button>
+            <button data-loan="3000,3600,60" class="loan-opt w-full flex justify-between items-center p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs">
+              <span class="font-bold text-white">Infrastructure Loan (+$3,000)</span>
+              <span class="text-amber-300">Repay $3,600 ($60/s)</span>
+            </button>
+            <button data-loan="7500,9000,125" class="loan-opt w-full flex justify-between items-center p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs">
+              <span class="font-bold text-white">Megacity Expansion Bond (+$7,500)</span>
+              <span class="text-amber-300">Repay $9,000 ($125/s)</span>
+            </button>
+          </div>`;
+        const btns = [{ label: 'Close', cls: 'bg-slate-700 text-white', onClick: closeModal }];
+        if (hasLoan && state.cash >= state.loan.balance) {
+          btns.unshift({ label: `Pay Off ($${state.loan.balance})`, cls: 'bg-emerald-500 text-slate-950', onClick: () => {
+            state.cash -= state.loan.balance;
+            state.loan.balance = 0; state.loan.rate = 0;
+            AudioFX.play('coin'); updateHUD(); closeModal();
+            showToast('🏦 Loan paid off early!', 'emerald');
+          }});
+        }
+        openModal('🏦 Valley Municipal Bank', body, btns);
+        document.querySelectorAll('.loan-opt').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (state.loan.balance > 0) { showToast('⚠️ Pay off your current loan first!', 'amber'); return; }
+            const [amt, repay, rate] = btn.dataset.loan.split(',').map(Number);
+            state.cash += amt;
+            state.loan = { balance: repay, rate };
+            AudioFX.play('coin');
+            updateHUD();
+            closeModal();
+            showToast(`🏦 Borrowed $${amt.toLocaleString()}!`, 'emerald');
+          });
+        });
+      };
+      renderBank();
+    });
+
+    document.getElementById('btn-outbreak-jump').addEventListener('click', () => {
+      for (let z = 0; z < GRID_SIZE; z++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
+          if (state.grid[z][x].outbreak > 0) {
+            camState.desiredTargetX = x * TILE_SIZE + TILE_SIZE / 2;
+            camState.desiredTargetZ = z * TILE_SIZE + TILE_SIZE / 2;
+            camState.desiredDistance = 16;
+            state.selectedTile = { x, z };
+            updateInspector(x, z);
+            return;
+          }
+        }
+      }
+    });
+
+    document.getElementById('btn-menu').addEventListener('click', () => {
+      const timeLabel = { day: '☀️ Day', sunset: '🌅 Sunset', night: '🌙 Night' }[state.timeMode];
+      const polHtml = POLICY_LIST.map(p => `
+        <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-800/80 border border-slate-700 mb-1.5 cursor-pointer">
+          <div>
+            <div class="font-bold text-white text-xs">${p.name} <span class="text-rose-400">(-$${p.cost}/s)</span></div>
+            <div class="text-[10px] text-slate-400">${p.desc}</div>
+          </div>
+          <input type="checkbox" data-pol="${p.id}" class="pol-chk w-4 h-4 accent-sky-500" ${state.policies[p.id] ? 'checked' : ''} />
+        </label>`).join('');
+      const achHtml = ACHIEVEMENT_LIST.map(a => {
+        const done = state.achievements[a.id];
+        return `<div class="flex justify-between text-[11px] py-1 border-b border-slate-800 ${done ? 'text-emerald-300' : 'text-slate-400'}">
+          <span>${done ? '✅' : '🔒'} ${a.name}</span><span>+$${a.reward}</span>
+        </div>`;
+      }).join('');
+
+      const body = `
+        <div class="flex flex-wrap gap-1.5 mb-3">
+          <button id="hub-time" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold text-amber-300 border border-slate-700">${timeLabel}</button>
+          <button id="hub-mute" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold text-slate-200 border border-slate-700">${AudioFX.muted ? '🔇 Muted' : '🔊 Sound On'}</button>
+          <button id="hub-rot-l" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-200 border border-slate-700">⟲ Rotate</button>
+          <button id="hub-rot-r" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-200 border border-slate-700">⟳ Rotate</button>
+        </div>
+        <div class="text-xs font-bold text-sky-300 mb-1.5">📜 City Policies</div>
+        ${polHtml}
+        <div class="text-xs font-bold text-amber-300 mt-3 mb-1">🏆 Milestones</div>
+        <div class="mb-2">${achHtml}</div>
+        <p class="text-[10px] text-slate-400 mt-2">Controls: Drag to pan, Pinch/Scroll to zoom, Q/E to rotate.</p>`;
+
+      openModal('☰ City Hub & Settings', body, [
+        { label: 'Save', cls: 'bg-emerald-500 text-slate-950', onClick: () => { saveGame(false); closeModal(); } },
+        { label: 'New City', cls: 'bg-rose-600 text-white', onClick: () => {
+          try { localStorage.removeItem(SAVE_KEY); } catch(e) {}
+          state.cash = 2500; state.tier = 1; state.happiness = 88; state.loan = { balance: 0, rate: 0 };
+          state.grid = createInitialGrid();
+          buildTerrainScene(); rebuildAllBuildings(); syncOutbreakRings(); updateHUD(); renderBuildDock();
+          closeModal(); showToast('🌱 Started a fresh valley!', 'emerald');
+        }},
+        { label: 'Close', cls: 'bg-slate-700 text-white', onClick: closeModal }
+      ]);
+
+      document.getElementById('hub-time').addEventListener('click', (ev) => {
+        const order = ['day', 'sunset', 'night'];
+        state.timeMode = order[(order.indexOf(state.timeMode) + 1) % order.length];
+        ev.target.textContent = { day: '☀️ Day', sunset: '🌅 Sunset', night: '🌙 Night' }[state.timeMode];
+        applyTimeOfDayLighting();
+      });
+      document.getElementById('hub-mute').addEventListener('click', (ev) => {
+        AudioFX.muted = !AudioFX.muted;
+        ev.target.textContent = AudioFX.muted ? '🔇 Muted' : '🔊 Sound On';
+      });
+      document.getElementById('hub-rot-l').addEventListener('click', () => camState.desiredYaw -= Math.PI / 4);
+      document.getElementById('hub-rot-r').addEventListener('click', () => camState.desiredYaw += Math.PI / 4);
+      document.querySelectorAll('.pol-chk').forEach(chk => {
+        chk.addEventListener('change', (ev) => {
+          state.policies[ev.target.dataset.pol] = ev.target.checked;
+          AudioFX.play('build');
+          runSimulationTick();
+        });
+      });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'q') camState.desiredYaw -= Math.PI / 4;
+      if (k === 'e') camState.desiredYaw += Math.PI / 4;
+      if (k === 'w' || k === 'arrowup') panCamera(0, 35);
+      if (k === 's' || k === 'arrowdown') panCamera(0, -35);
+      if (k === 'a' || k === 'arrowleft') panCamera(35, 0);
+      if (k === 'd' || k === 'arrowright') panCamera(-35, 0);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ==================== MAIN LOOP ====================
+    let lastTime = performance.now();
+    let simAcc = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+
+      updateCameraPosition();
+      updateVehicles(dt);
+
+      // Animate water, wind turbines, smoke & outbreak rings
+      TexCache.water.offset.y -= dt * 0.18 * (state.speed || 0.4);
+      const spd = state.speed || 0.2;
+      for (let i = 0; i < animatedBlades.length; i++) animatedBlades[i].rotation.z += dt * 2.5 * spd;
+      const smokePhase = (now * 0.001) % 1;
+      for (let i = 0; i < animatedSmoke.length; i++) {
+        animatedSmoke[i].position.y = 2.15 + smokePhase * 0.7;
+        animatedSmoke[i].material.opacity = 0.65 * (1 - smokePhase);
+      }
+      outbreakRings.forEach(ring => {
+        const s = 1 + Math.sin(now * 0.008) * 0.18;
+        ring.scale.set(s, s, 1);
+      });
+      clouds.forEach(c => {
+        c.mesh.position.x += dt * c.speed;
+        if (c.mesh.position.x > GRID_SIZE * TILE_SIZE + 8) c.mesh.position.x = -8;
+      });
+      boats.forEach(b => {
+        b.z += dt * 0.55 * b.dir * (state.speed || 0.3);
+        if (b.z > GRID_SIZE - 1) b.dir = -1;
+        if (b.z < 1) b.dir = 1;
+        const rx = 10.5 + Math.sin(b.z * 0.35) * 1.8;
+        b.mesh.position.set(rx * TILE_SIZE + TILE_SIZE / 2, 0.12, b.z * TILE_SIZE + TILE_SIZE / 2);
+      });
+
+      if (state.speed > 0) {
+        simAcc += dt * state.speed;
+        if (simAcc >= 1.0) {
+          simAcc -= 1.0;
+          runSimulationTick();
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = () => {
+      if (!loadGame()) state.grid = createInitialGrid();
+      buildTerrainScene();
+      rebuildAllBuildings();
+      syncOutbreakRings();
+      initRiverBoats();
+      applyTimeOfDayLighting();
+      renderBuildDock();
+      updateToolModeButtons();
+      updateSpeedButtons();
+      runSimulationTick();
+      requestAnimationFrame(animate);
+    };
+  })();
+  </script>
+</body>
+</html>
